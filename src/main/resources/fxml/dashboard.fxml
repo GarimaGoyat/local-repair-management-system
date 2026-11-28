@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?import javafx.geometry.Insets?>
+<?import javafx.scene.control.Label?>
+<?import javafx.scene.layout.BorderPane?>
+<?import javafx.scene.layout.VBox?>
+<BorderPane xmlns:fx="http://javafx.com/fxml/1" fx:controller="com.localrepair.ui.DashboardController"
+            styleClass="app-shell">
+    <left>
+        <VBox fx:id="sidebar" spacing="10" prefWidth="220" styleClass="sidebar">
+            <padding><Insets top="24" right="16" bottom="20" left="16"/></padding>
+        </VBox>
+    </left>
+    <top>
+        <VBox spacing="4" styleClass="topbar">
+            <padding><Insets top="18" right="28" bottom="18" left="28"/></padding>
+            <Label fx:id="pageTitle" text="Dashboard" styleClass="page-title"/>
+            <Label fx:id="welcomeLabel" styleClass="muted"/>
+        </VBox>
+    </top>
+    <center>
+        <VBox fx:id="content" spacing="16" styleClass="content-area">
+            <padding><Insets top="24" right="28" bottom="28" left="28"/></padding>
+        </VBox>
+    </center>
+</BorderPane>

@@ -1,4 +1,5 @@
 target/
+config/database.local.properties
 logs/*.log
 reports/*.csv
 reports/receipts/

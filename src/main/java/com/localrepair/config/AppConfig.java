@@ -50,6 +50,15 @@ public final class AppConfig {
             throw new AppException("Could not read config/database.properties.", ex);
         }
 
+        Path localOverride = Path.of("config", "database.local.properties");
+        if (Files.exists(localOverride)) {
+            try (Reader reader = Files.newBufferedReader(localOverride, StandardCharsets.UTF_8)) {
+                properties.load(reader);
+            } catch (IOException ex) {
+                throw new AppException("Could not read config/database.local.properties.", ex);
+            }
+        }
+
         require(properties, "DB_URL");
         require(properties, "DB_USER");
         if (!properties.containsKey("DB_PASSWORD")) {

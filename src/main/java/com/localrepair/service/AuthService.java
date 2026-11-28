@@ -1,10 +1,13 @@
 package com.localrepair.service;
 
 import com.localrepair.config.DatabaseConnection;
+import com.localrepair.dao.ProviderDAO;
+import com.localrepair.dao.ServiceCategoryDAO;
 import com.localrepair.dao.UserDAO;
 import com.localrepair.exception.AuthenticationException;
 import com.localrepair.exception.ValidationException;
 import com.localrepair.model.Customer;
+import com.localrepair.model.ServiceCategory;
 import com.localrepair.model.ServiceProvider;
 import com.localrepair.model.User;
 import com.localrepair.model.UserRole;
@@ -15,10 +18,13 @@ import com.localrepair.util.ValidationUtil;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Optional;
 
 public class AuthService {
 
     private final UserDAO userDAO = new UserDAO();
+    private final ProviderDAO providerDAO = new ProviderDAO();
+    private final ServiceCategoryDAO categoryDAO = new ServiceCategoryDAO();
 
     public Customer registerCustomer(String name, String email, String password, String confirmPassword,
                                      String phone, String address) {
@@ -45,6 +51,63 @@ public class AuthService {
             return customer;
         } catch (SQLException ex) {
             throw DatabaseErrors.from("Could not create the account.", ex);
+        }
+    }
+
+    public ServiceProvider registerProvider(String name, String email, String password, String confirmPassword,
+                                           String phone, String address, int categoryId, String experience,
+                                           String price, String description) {
+        String cleanName = ValidationUtil.requireName(name);
+        String cleanEmail = ValidationUtil.requireEmail(email);
+        String cleanPassword = ValidationUtil.requirePassword(password);
+        if (!cleanPassword.equals(confirmPassword)) {
+            throw new ValidationException("Password and confirm password do not match.");
+        }
+        String cleanPhone = ValidationUtil.requirePhone(phone);
+        String cleanAddress = ValidationUtil.requireAddress(address);
+        if (categoryId <= 0) {
+            throw new ValidationException("Select a service category.");
+        }
+        int cleanExperience = ValidationUtil.parseExperience(experience);
+        var cleanPrice = ValidationUtil.parsePrice(price);
+        String cleanDescription = ValidationUtil.optionalText(description, 1000, "Description");
+
+        try {
+            Optional<ServiceCategory> category = categoryDAO.findById(categoryId);
+            ServiceCategory selectedCategory = category.orElseThrow(
+                    () -> new ValidationException("The selected service category no longer exists."));
+            if (userDAO.emailExists(cleanEmail)) {
+                throw new ValidationException("An account with this email already exists.");
+            }
+
+            ServiceProvider provider = new ServiceProvider();
+            provider.setName(cleanName);
+            provider.setEmail(cleanEmail);
+            provider.setPasswordHash(PasswordUtil.hash(cleanPassword));
+            provider.setPhone(cleanPhone);
+            provider.setAddress(cleanAddress);
+            provider.setCategoryId(categoryId);
+            provider.setCategoryName(selectedCategory.getCategoryName());
+            provider.setExperience(cleanExperience);
+            provider.setServicePrice(cleanPrice);
+            provider.setDescription(cleanDescription);
+            provider.setAvailable(true);
+
+            try (Connection connection = DatabaseConnection.getConnection()) {
+                connection.setAutoCommit(false);
+                try {
+                    provider.setId(userDAO.insert(connection, provider));
+                    provider.setProviderId(providerDAO.insert(connection, provider));
+                    connection.commit();
+                } catch (SQLException | RuntimeException ex) {
+                    connection.rollback();
+                    throw ex;
+                }
+            }
+            LoggerUtil.info("Service provider registered: " + cleanEmail);
+            return provider;
+        } catch (SQLException ex) {
+            throw DatabaseErrors.from("Could not create the provider account.", ex);
         }
     }
 
