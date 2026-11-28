@@ -1,0 +1,9 @@
+target/
+logs/*.log
+reports/*.csv
+reports/receipts/
+.idea/
+*.iml
+.classpath
+.project
+.settings/
