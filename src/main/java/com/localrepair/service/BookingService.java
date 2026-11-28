@@ -20,14 +20,21 @@ public class BookingService implements BookingWorkflow {
 
     private final BookingDAO bookingDAO;
     private final ProviderDAO providerDAO;
+    private final ProviderAvailabilityService availabilityService;
 
     public BookingService() {
-        this(new BookingDAO(), new ProviderDAO());
+        this(new BookingDAO(), new ProviderDAO(), new ProviderAvailabilityService());
     }
 
     public BookingService(BookingDAO bookingDAO, ProviderDAO providerDAO) {
+        this(bookingDAO, providerDAO, new ProviderAvailabilityService());
+    }
+
+    public BookingService(BookingDAO bookingDAO, ProviderDAO providerDAO,
+                          ProviderAvailabilityService availabilityService) {
         this.bookingDAO = bookingDAO;
         this.providerDAO = providerDAO;
+        this.availabilityService = availabilityService;
     }
 
     @Override
@@ -45,12 +52,16 @@ public class BookingService implements BookingWorkflow {
             if (!provider.isAvailable()) {
                 throw new ValidationException("The selected service provider is not currently available.");
             }
+            if (!availabilityService.isAvailable(provider, date, time)) {
+                throw new ValidationException("The provider is unavailable for that appointment time. Search again and choose another slot.");
+            }
             BigDecimal price = provider.getServicePrice();
             if (price == null || price.signum() <= 0) {
                 throw new ValidationException("The selected provider does not have a valid service price.");
             }
             Booking booking = new Booking(customerId, providerId, provider.getCategoryId(), date, time,
                     cleanAddress, cleanProblem, price);
+            booking.setDurationMinutes(provider.getServiceDurationMinutes());
             booking.setId(bookingDAO.insert(booking));
             return bookingDAO.findById(booking.getId())
                     .orElseThrow(() -> new ValidationException("The booking was created but could not be reloaded."));

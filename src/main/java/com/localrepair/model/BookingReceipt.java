@@ -19,6 +19,7 @@ public class BookingReceipt implements Serializable {
     private final String providerName;
     private final String categoryName;
     private final String appointment;
+    private final String duration;
     private final String address;
     private final String problem;
     private final String amount;
@@ -26,13 +27,14 @@ public class BookingReceipt implements Serializable {
     private final String issuedAt;
 
     public BookingReceipt(int bookingId, String customerName, String providerName, String categoryName,
-                          String appointment, String address, String problem, String amount, String status,
+                          String appointment, String duration, String address, String problem, String amount, String status,
                           String issuedAt) {
         this.bookingId = bookingId;
         this.customerName = customerName;
         this.providerName = providerName;
         this.categoryName = categoryName;
         this.appointment = appointment;
+        this.duration = duration;
         this.address = address;
         this.problem = problem;
         this.amount = amount;
@@ -54,6 +56,7 @@ public class BookingReceipt implements Serializable {
                 text(booking.getProviderName()),
                 text(booking.getCategoryName()),
                 appointment,
+                booking.getDurationMinutes() + " minutes",
                 text(booking.getAddress()),
                 text(booking.getProblemDescription()),
                 MoneyFormatter.format(booking.getPrice()),
@@ -73,6 +76,7 @@ public class BookingReceipt implements Serializable {
         builder.append("Provider   : ").append(providerName).append(line);
         builder.append("Category   : ").append(categoryName).append(line);
         builder.append("Appointment: ").append(appointment).append(line);
+        builder.append("Duration   : ").append(duration).append(line);
         builder.append("Address    : ").append(address).append(line);
         builder.append("Problem    : ").append(problem).append(line);
         builder.append("Amount     : ").append(amount).append(line);
@@ -104,6 +108,10 @@ public class BookingReceipt implements Serializable {
 
     public String getAppointment() {
         return appointment;
+    }
+
+    public String getDuration() {
+        return duration;
     }
 
     public String getAddress() {

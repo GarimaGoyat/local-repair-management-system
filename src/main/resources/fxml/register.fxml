@@ -29,6 +29,7 @@
                     <ComboBox fx:id="categoryField" promptText="Service category"/>
                     <TextField fx:id="experienceField" promptText="Years of experience (0-60)"/>
                     <TextField fx:id="priceField" promptText="Service price"/>
+                    <TextField fx:id="durationField" promptText="Appointment duration in minutes (15-480)"/>
                     <TextArea fx:id="descriptionField" promptText="Describe your service (optional)"
                               prefRowCount="2" wrapText="true"/>
                 </VBox>

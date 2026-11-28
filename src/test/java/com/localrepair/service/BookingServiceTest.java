@@ -15,6 +15,7 @@ import java.time.LocalTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class BookingServiceTest {
@@ -33,6 +34,7 @@ class BookingServiceTest {
         assertEquals(BookingStatus.COMPLETED, bookings.booking.getStatus());
         assertEquals(new BigDecimal("450.00"), bookings.booking.getPrice());
         assertEquals(7, bookings.booking.getCategoryId());
+        assertEquals(90, bookings.booking.getDurationMinutes());
     }
 
     @Test
@@ -53,11 +55,27 @@ class BookingServiceTest {
         assertEquals(BookingStatus.CANCELLED, bookings.booking.getStatus());
     }
 
+    @Test
+    void refusesToCreateBookingWhenTheRequestedSlotIsUnavailable() {
+        FakeBookingDAO bookings = new FakeBookingDAO();
+        BookingService service = service(bookings, false);
+
+        assertThrows(ValidationException.class, () -> service.createBooking(10, 20,
+                LocalDate.now().plusDays(1), LocalTime.of(10, 0),
+                "12 Main Street", "Kitchen light stopped working"));
+        assertNull(bookings.booking);
+    }
+
     private BookingService service(FakeBookingDAO bookings) {
+        return service(bookings, true);
+    }
+
+    private BookingService service(FakeBookingDAO bookings, boolean slotAvailable) {
         ServiceProvider provider = new ServiceProvider();
         provider.setProviderId(20);
         provider.setCategoryId(7);
         provider.setServicePrice(new BigDecimal("450.00"));
+        provider.setServiceDurationMinutes(90);
         provider.setAvailable(true);
         ProviderDAO providers = new ProviderDAO() {
             @Override
@@ -65,7 +83,13 @@ class BookingServiceTest {
                 return id == provider.getProviderId() ? Optional.of(provider) : Optional.empty();
             }
         };
-        return new BookingService(bookings, providers);
+        ProviderAvailabilityService availability = new ProviderAvailabilityService() {
+            @Override
+            public boolean isAvailable(ServiceProvider candidate, LocalDate date, LocalTime time) {
+                return slotAvailable;
+            }
+        };
+        return new BookingService(bookings, providers, availability);
     }
 
     private static final class FakeBookingDAO extends BookingDAO {

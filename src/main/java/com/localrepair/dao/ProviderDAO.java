@@ -20,6 +20,7 @@ public class ProviderDAO implements GenericDAO<ServiceProvider> {
 
     private static final String SELECT = """
             SELECT p.id AS provider_id, p.user_id, p.category_id, p.experience, p.service_price,
+                   p.service_duration_minutes,
                    p.description, p.availability, u.name, u.email, u.password, u.phone, u.address,
                    u.created_at, c.category_name
             FROM providers p
@@ -57,8 +58,16 @@ public class ProviderDAO implements GenericDAO<ServiceProvider> {
     }
 
     public List<ServiceProvider> searchAvailable(Integer categoryId, String keyword) throws SQLException {
+        return search(categoryId, keyword, true);
+    }
+
+    public List<ServiceProvider> searchProviders(Integer categoryId, String keyword) throws SQLException {
+        return search(categoryId, keyword, false);
+    }
+
+    private List<ServiceProvider> search(Integer categoryId, String keyword, boolean onlyAvailable) throws SQLException {
         StringBuilder sql = new StringBuilder(SELECT);
-        sql.append(" WHERE p.availability = 1");
+        sql.append(onlyAvailable ? " WHERE p.availability = 1" : " WHERE 1 = 1");
         List<Object> parameters = new ArrayList<>();
         if (categoryId != null) {
             sql.append(" AND p.category_id = ?");
@@ -86,8 +95,9 @@ public class ProviderDAO implements GenericDAO<ServiceProvider> {
 
     public int insert(Connection connection, ServiceProvider provider) throws SQLException {
         String sql = """
-                INSERT INTO providers (user_id, category_id, experience, service_price, description, availability)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO providers
+                (user_id, category_id, experience, service_price, description, availability, service_duration_minutes)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             statement.setInt(1, provider.getId());
@@ -96,6 +106,7 @@ public class ProviderDAO implements GenericDAO<ServiceProvider> {
             statement.setBigDecimal(4, provider.getServicePrice());
             statement.setString(5, provider.getDescription());
             statement.setBoolean(6, provider.isAvailable());
+            statement.setInt(7, provider.getServiceDurationMinutes());
             statement.executeUpdate();
             try (ResultSet keys = statement.getGeneratedKeys()) {
                 if (keys.next()) {
@@ -109,7 +120,8 @@ public class ProviderDAO implements GenericDAO<ServiceProvider> {
     public void update(Connection connection, ServiceProvider provider) throws SQLException {
         String sql = """
                 UPDATE providers
-                SET category_id = ?, experience = ?, service_price = ?, description = ?, availability = ?
+                SET category_id = ?, experience = ?, service_price = ?, description = ?, availability = ?,
+                    service_duration_minutes = ?
                 WHERE id = ?
                 """;
         try (PreparedStatement statement = connection.prepareStatement(sql)) {
@@ -118,7 +130,8 @@ public class ProviderDAO implements GenericDAO<ServiceProvider> {
             statement.setBigDecimal(3, provider.getServicePrice());
             statement.setString(4, provider.getDescription());
             statement.setBoolean(5, provider.isAvailable());
-            statement.setInt(6, provider.getProviderId());
+            statement.setInt(6, provider.getServiceDurationMinutes());
+            statement.setInt(7, provider.getProviderId());
             statement.executeUpdate();
         }
     }
@@ -182,6 +195,7 @@ public class ProviderDAO implements GenericDAO<ServiceProvider> {
         provider.setCategoryId(resultSet.getInt("category_id"));
         provider.setExperience(resultSet.getInt("experience"));
         provider.setServicePrice(resultSet.getBigDecimal("service_price"));
+        provider.setServiceDurationMinutes(resultSet.getInt("service_duration_minutes"));
         provider.setDescription(resultSet.getString("description"));
         provider.setAvailable(resultSet.getBoolean("availability"));
         provider.setName(resultSet.getString("name"));

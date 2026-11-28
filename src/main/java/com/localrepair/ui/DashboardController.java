@@ -3,6 +3,7 @@ package com.localrepair.ui;
 import com.localrepair.dao.ProviderDAO;
 import com.localrepair.exception.ValidationException;
 import com.localrepair.model.AdminSummary;
+import com.localrepair.model.AvailabilityWindow;
 import com.localrepair.model.Booking;
 import com.localrepair.model.BookingStatus;
 import com.localrepair.model.Customer;
@@ -14,6 +15,7 @@ import com.localrepair.service.AdminService;
 import com.localrepair.service.AuthService;
 import com.localrepair.service.BookingService;
 import com.localrepair.service.BookingStats;
+import com.localrepair.service.ProviderAvailabilityService;
 import com.localrepair.session.Session;
 import com.localrepair.util.FileHandler;
 import com.localrepair.util.MoneyFormatter;
@@ -27,6 +29,7 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.DatePicker;
 import javafx.scene.control.Label;
+import javafx.scene.control.ListView;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
@@ -39,10 +42,15 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.beans.property.ReadOnlyStringWrapper;
 
+import java.awt.Desktop;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.sql.SQLException;
+import java.time.DayOfWeek;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -53,6 +61,7 @@ public class DashboardController {
     private final AdminService adminService = new AdminService();
     private final AuthService authService = new AuthService();
     private final ProviderDAO providerDAO = new ProviderDAO();
+    private final ProviderAvailabilityService availabilityService = new ProviderAvailabilityService();
     private final FileHandler fileHandler = new FileHandler();
     private User currentUser;
     private ServiceProvider selectedProvider;
@@ -86,6 +95,7 @@ public class DashboardController {
         } else if (currentUser.getRole() == UserRole.PROVIDER) {
             addNavigation("Incoming requests", this::showProviderRequests);
             addNavigation("My bookings", this::showProviderBookings);
+            addNavigation("Availability", this::showProviderAvailability);
             addNavigation("My profile", this::showProviderProfile);
         } else if (currentUser.getRole() == UserRole.ADMIN) {
             addNavigation("Customers", this::showCustomers);
@@ -161,39 +171,87 @@ public class DashboardController {
             categorySelect.setPromptText("All categories");
             TextField search = new TextField();
             search.setPromptText("Search providers or services");
+            DatePicker datePicker = new DatePicker();
+            TextField timeField = new TextField();
+            timeField.setPromptText("Appointment time (HH:mm)");
             Button find = secondaryButton("Search");
             TableView<ServiceProvider> providers = new TableView<>();
+            Map<Integer, Boolean> availability = new java.util.HashMap<>();
             addColumn(providers, "Provider", ServiceProvider::getName);
             addColumn(providers, "Service", ServiceProvider::getCategoryName);
             addColumn(providers, "Phone", ServiceProvider::getPhone);
             addColumn(providers, "Experience", p -> p.getExperience() + " years");
             addColumn(providers, "Price", p -> MoneyFormatter.format(p.getServicePrice()));
+            addColumn(providers, "Duration", p -> p.getServiceDurationMinutes() + " min");
+            addColumn(providers, "Requested slot", p -> {
+                Boolean available = availability.get(p.getProviderId());
+                return available == null ? "Choose date/time" : available ? "Available" : "Unavailable";
+            });
             addColumn(providers, "About", ServiceProvider::getDescription);
             Runnable searchProviders = () -> {
                 try {
                     ServiceCategory selected = categorySelect.getValue();
-                    providers.setItems(FXCollections.observableArrayList(providerDAO.searchAvailable(
-                            selected == null ? null : selected.getId(), search.getText())));
+                    List<ServiceProvider> results = providerDAO.searchProviders(
+                            selected == null ? null : selected.getId(), search.getText());
+                    availability.clear();
+                    if (datePicker.getValue() != null && !timeField.getText().isBlank()) {
+                        LocalTime requestedTime = LocalTime.parse(timeField.getText().trim());
+                        availability.putAll(availabilityService.findAvailability(
+                                results, datePicker.getValue(), requestedTime));
+                    }
+                    providers.setItems(FXCollections.observableArrayList(results));
+                    providers.refresh();
                 } catch (SQLException ex) {
+                    showError(ex);
+                } catch (RuntimeException ex) {
                     showError(ex);
                 }
             };
             find.setOnAction(event -> searchProviders.run());
             search.setOnAction(event -> searchProviders.run());
-            HBox filters = new HBox(10, categorySelect, search, find);
+            HBox filters = new HBox(10, categorySelect, search, datePicker, timeField, find);
             HBox.setHgrow(search, Priority.ALWAYS);
             searchProviders.run();
 
-            DatePicker datePicker = new DatePicker();
-            TextField timeField = new TextField();
-            timeField.setPromptText("HH:mm");
             TextField address = new TextField(currentUser.getAddress());
             address.setPromptText("Service address");
             TextArea problem = new TextArea();
             problem.setPromptText("Describe the repair needed (10-1000 characters)");
             problem.setPrefRowCount(2);
             Button book = primaryButton("Book selected provider");
-            Label hint = new Label("Choose a provider, date and time, then enter the service address and issue.");
+            Button call = secondaryButton("Call selected provider");
+            call.setDisable(true);
+            providers.getSelectionModel().selectedItemProperty().addListener((observable, oldValue, selectedProvider) ->
+                    call.setDisable(selectedProvider == null
+                            || !Boolean.TRUE.equals(availability.get(selectedProvider.getProviderId()))));
+            datePicker.valueProperty().addListener((observable, oldValue, newValue) -> {
+                availability.clear();
+                providers.refresh();
+                call.setDisable(true);
+            });
+            timeField.textProperty().addListener((observable, oldValue, newValue) -> {
+                availability.clear();
+                providers.refresh();
+                call.setDisable(true);
+            });
+            call.setOnAction(event -> runAction(() -> {
+                ServiceProvider selected = requireSelected(providers);
+                LocalTime requestedTime = LocalTime.parse(timeField.getText().trim());
+                if (!availabilityService.isAvailable(selected, datePicker.getValue(), requestedTime)) {
+                    throw new ValidationException("Only providers available for the selected time can be contacted from here.");
+                }
+                try {
+                    if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                        Desktop.getDesktop().browse(URI.create("tel:" + selected.getPhone()));
+                    } else {
+                        showInfo("Call " + selected.getName() + " at " + selected.getPhone() + ".");
+                    }
+                } catch (IOException | UnsupportedOperationException ex) {
+                    throw new IllegalStateException("Could not open a calling app. Call "
+                            + selected.getName() + " at " + selected.getPhone() + ".", ex);
+                }
+            }));
+            Label hint = new Label("Select a date and time to check provider availability before booking or calling.");
             hint.getStyleClass().add("muted");
             book.setOnAction(event -> runAction(() -> {
                 ServiceProvider selected = providers.getSelectionModel().getSelectedItem();
@@ -201,13 +259,16 @@ public class DashboardController {
                     throw new ValidationException("Select a service provider first.");
                 }
                 LocalTime time = LocalTime.parse(timeField.getText().trim());
+                if (!Boolean.TRUE.equals(availability.get(selected.getProviderId()))) {
+                    throw new ValidationException("Search again to confirm this provider is available for that appointment time.");
+                }
                 bookingService.createBooking(currentUser.getId(), selected.getProviderId(),
                         datePicker.getValue(), time, address.getText(), problem.getText());
                 showInfo("Your service request was sent to " + selected.getName() + ".");
                 showCustomerBookings();
             }));
-            content.getChildren().addAll(section("Find an available local provider"), filters, providers,
-                    section("Book a service"), new HBox(10, datePicker, timeField), address, problem, book, hint);
+            content.getChildren().addAll(section("Find a provider for your appointment"), filters, providers,
+                    section("Book or contact a service provider"), address, problem, new HBox(10, book, call), hint);
             VBox.setVgrow(providers, Priority.ALWAYS);
         } catch (RuntimeException ex) {
             showError(ex);
@@ -293,6 +354,79 @@ public class DashboardController {
         }
     }
 
+    private void showProviderAvailability() {
+        content.getChildren().clear();
+        if (!(currentUser instanceof ServiceProvider provider)) {
+            return;
+        }
+        try {
+            Map<DayOfWeek, AvailabilityWindow> schedule = availabilityService.findWeekly(provider.getProviderId());
+            GridPane scheduleGrid = new GridPane();
+            scheduleGrid.setHgap(12);
+            scheduleGrid.setVgap(8);
+            scheduleGrid.add(new Label("Day"), 0, 0);
+            scheduleGrid.add(new Label("Start"), 1, 0);
+            scheduleGrid.add(new Label("End"), 2, 0);
+            Map<DayOfWeek, CheckBox> enabledDays = new EnumMap<>(DayOfWeek.class);
+            Map<DayOfWeek, TextField> startTimes = new EnumMap<>(DayOfWeek.class);
+            Map<DayOfWeek, TextField> endTimes = new EnumMap<>(DayOfWeek.class);
+            int row = 1;
+            for (DayOfWeek day : DayOfWeek.values()) {
+                AvailabilityWindow window = schedule.get(day);
+                CheckBox enabled = new CheckBox(day.toString());
+                enabled.setSelected(window != null);
+                TextField start = new TextField(window == null ? "09:00" : window.start().toString());
+                TextField end = new TextField(window == null ? "17:00" : window.end().toString());
+                start.setPromptText("HH:mm");
+                end.setPromptText("HH:mm");
+                enabledDays.put(day, enabled);
+                startTimes.put(day, start);
+                endTimes.put(day, end);
+                scheduleGrid.add(enabled, 0, row);
+                scheduleGrid.add(start, 1, row);
+                scheduleGrid.add(end, 2, row);
+                row++;
+            }
+            Button saveSchedule = primaryButton("Save weekly hours");
+            saveSchedule.setOnAction(event -> runAction(() -> {
+                Map<DayOfWeek, AvailabilityWindow> updated = new EnumMap<>(DayOfWeek.class);
+                for (DayOfWeek day : DayOfWeek.values()) {
+                    if (enabledDays.get(day).isSelected()) {
+                        updated.put(day, new AvailabilityWindow(
+                                LocalTime.parse(startTimes.get(day).getText().trim()),
+                                LocalTime.parse(endTimes.get(day).getText().trim())));
+                    }
+                }
+                availabilityService.saveWeekly(provider.getProviderId(), updated);
+                showInfo("Weekly availability saved.");
+            }));
+
+            DatePicker unavailableDate = new DatePicker();
+            ListView<LocalDate> unavailableDates = new ListView<>(
+                    FXCollections.observableArrayList(availabilityService.findUnavailableDates(provider.getProviderId())));
+            unavailableDates.setPrefHeight(140);
+            Button blockDate = secondaryButton("Mark date unavailable");
+            blockDate.setOnAction(event -> runAction(() -> {
+                availabilityService.addUnavailableDate(provider.getProviderId(), unavailableDate.getValue());
+                unavailableDates.setItems(FXCollections.observableArrayList(
+                        availabilityService.findUnavailableDates(provider.getProviderId())));
+            }));
+            Button unblockDate = dangerButton("Remove selected date");
+            unblockDate.setOnAction(event -> runAction(() -> {
+                LocalDate selected = requireSelected(unavailableDates);
+                availabilityService.removeUnavailableDate(provider.getProviderId(), selected);
+                unavailableDates.setItems(FXCollections.observableArrayList(
+                        availabilityService.findUnavailableDates(provider.getProviderId())));
+            }));
+            content.getChildren().addAll(section("Weekly working hours"), scheduleGrid, saveSchedule,
+                    section("Unavailable dates"), new HBox(10, unavailableDate, blockDate),
+                    unavailableDates, unblockDate,
+                    new Label("Customers can request appointments only within these hours and on unblocked dates."));
+        } catch (RuntimeException ex) {
+            showError(ex);
+        }
+    }
+
     private void updateProviderBooking(TableView<Booking> table, ServiceProvider provider, BookingStatus next) {
         runAction(() -> {
             Booking selected = requireSelected(table);
@@ -345,6 +479,7 @@ public class DashboardController {
             TextField address = new TextField(provider.getAddress());
             TextField experience = new TextField(String.valueOf(provider.getExperience()));
             TextField price = new TextField(String.valueOf(provider.getServicePrice()));
+            TextField duration = new TextField(String.valueOf(provider.getServiceDurationMinutes()));
             TextArea description = new TextArea(provider.getDescription());
             description.setPrefRowCount(3);
             CheckBox available = new CheckBox("Available for new bookings");
@@ -357,7 +492,7 @@ public class DashboardController {
                 }
                 ServiceProvider updated = adminService.updateProvider(provider, name.getText(), email.getText(), phone.getText(),
                         address.getText(), selected.getId(), Integer.parseInt(experience.getText().trim()),
-                        price.getText(), description.getText(), available.isSelected());
+                        price.getText(), duration.getText(), description.getText(), available.isSelected());
                 updated.setCategoryName(selected.getCategoryName());
                 currentUser = updated;
                 Session.setCurrentUser(currentUser);
@@ -366,8 +501,8 @@ public class DashboardController {
             }));
             content.getChildren().addAll(section("Provider profile"),
                     formGrid(new String[]{"Name", "Email", "Phone", "Address", "Service category",
-                                    "Experience (years)", "Service price", "About"},
-                            new Node[]{name, email, phone, address, category, experience, price, description}),
+                                    "Experience (years)", "Service price", "Duration (minutes)", "About"},
+                            new Node[]{name, email, phone, address, category, experience, price, duration, description}),
                     available, save);
         } catch (RuntimeException ex) {
             showError(ex);
@@ -402,6 +537,7 @@ public class DashboardController {
             addColumn(table, "Phone", ServiceProvider::getPhone);
             addColumn(table, "Experience", provider -> provider.getExperience() + " years");
             addColumn(table, "Price", provider -> MoneyFormatter.format(provider.getServicePrice()));
+            addColumn(table, "Duration", provider -> provider.getServiceDurationMinutes() + " min");
             addColumn(table, "Available", provider -> provider.isAvailable() ? "Yes" : "No");
 
             ComboBox<ServiceCategory> category = new ComboBox<>(FXCollections.observableArrayList(adminService.findCategories()));
@@ -420,6 +556,8 @@ public class DashboardController {
             experience.setPromptText("Years experience");
             TextField price = new TextField();
             price.setPromptText("Price");
+            TextField duration = new TextField("60");
+            duration.setPromptText("Duration in minutes");
             TextArea description = new TextArea();
             description.setPromptText("Provider description");
             description.setPrefRowCount(2);
@@ -436,6 +574,7 @@ public class DashboardController {
                     address.setText(selected.getAddress());
                     experience.setText(String.valueOf(selected.getExperience()));
                     price.setText(String.valueOf(selected.getServicePrice()));
+                    duration.setText(String.valueOf(selected.getServiceDurationMinutes()));
                     description.setText(selected.getDescription());
                     available.setSelected(selected.isAvailable());
                     category.getItems().stream().filter(item -> item.getId() == selected.getCategoryId())
@@ -454,11 +593,11 @@ public class DashboardController {
                     }
                     adminService.addProvider(name.getText(), email.getText(), password.getText(), phone.getText(),
                             address.getText(), selectedCategory.getId(), Integer.parseInt(experience.getText().trim()),
-                            price.getText(), description.getText());
+                            price.getText(), duration.getText(), description.getText());
                 } else {
                     adminService.updateProvider(selectedProvider, name.getText(), email.getText(), phone.getText(),
                             address.getText(), selectedCategory.getId(), Integer.parseInt(experience.getText().trim()),
-                            price.getText(), description.getText(), available.isSelected());
+                            price.getText(), duration.getText(), description.getText(), available.isSelected());
                 }
                 selectedProvider = null;
                 showProviders();
@@ -472,6 +611,7 @@ public class DashboardController {
                 address.clear();
                 experience.clear();
                 price.clear();
+                duration.setText("60");
                 description.clear();
                 available.setSelected(true);
                 category.setValue(null);
@@ -481,8 +621,8 @@ public class DashboardController {
             content.getChildren().addAll(section("Provider management"), table,
                     section("Add or update provider"),
                     formGrid(new String[]{"Name", "Email", "Initial password", "Phone", "Address",
-                                    "Category", "Experience", "Price", "Description"},
-                            new Node[]{name, email, password, phone, address, category, experience, price, description}),
+                                    "Category", "Experience", "Price", "Duration (minutes)", "Description"},
+                            new Node[]{name, email, password, phone, address, category, experience, price, duration, description}),
                     available, new HBox(10, save, clear));
             VBox.setVgrow(table, Priority.ALWAYS);
         } catch (RuntimeException ex) {
@@ -608,6 +748,7 @@ public class DashboardController {
         addColumn(table, "Provider", Booking::getProviderName);
         addColumn(table, "Service", Booking::getCategoryName);
         addColumn(table, "Appointment", booking -> String.valueOf(booking.getBookingDate()) + " " + booking.getBookingTime());
+        addColumn(table, "Duration", booking -> booking.getDurationMinutes() + " min");
         addColumn(table, "Price", booking -> MoneyFormatter.format(booking.getPrice()));
         addColumn(table, "Status", booking -> booking.getStatus().getDisplayName());
         return table;
@@ -681,6 +822,14 @@ public class DashboardController {
 
     private <T> T requireSelected(TableView<T> table) {
         T selected = table.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            throw new ValidationException("Select a row first.");
+        }
+        return selected;
+    }
+
+    private <T> T requireSelected(ListView<T> list) {
+        T selected = list.getSelectionModel().getSelectedItem();
         if (selected == null) {
             throw new ValidationException("Select a row first.");
         }

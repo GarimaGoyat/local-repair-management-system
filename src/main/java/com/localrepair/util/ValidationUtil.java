@@ -90,6 +90,21 @@ public final class ValidationUtil {
         }
     }
 
+    public static int parseServiceDuration(String value) {
+        if (value == null || value.isBlank()) {
+            throw new ValidationException("Enter a service duration in minutes.");
+        }
+        try {
+            int minutes = Integer.parseInt(value.trim());
+            if (minutes < 15 || minutes > 480 || minutes % 15 != 0) {
+                throw new ValidationException("Service duration must be 15 to 480 minutes in 15-minute increments.");
+            }
+            return minutes;
+        } catch (NumberFormatException ex) {
+            throw new ValidationException("Service duration must be a whole number of minutes.");
+        }
+    }
+
     public static BigDecimal parsePrice(String value) {
         if (value == null || value.isBlank()) {
             throw new ValidationException("Enter a valid price.");

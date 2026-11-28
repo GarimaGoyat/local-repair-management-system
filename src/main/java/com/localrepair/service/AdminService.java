@@ -120,14 +120,14 @@ public class AdminService {
     }
 
     public ServiceProvider addProvider(String name, String email, String password, String phone, String address,
-                                       int categoryId, int experience, String price, String description) {
+                                       int categoryId, int experience, String price, String duration, String description) {
         return authService.registerProvider(name, email, password, password, phone, address,
-                categoryId, String.valueOf(experience), price, description);
+                categoryId, String.valueOf(experience), price, duration, description);
     }
 
     public ServiceProvider updateProvider(ServiceProvider provider, String name, String email, String phone,
                                           String address, int categoryId, int experience, String price,
-                                          String description, boolean available) {
+                                          String duration, String description, boolean available) {
         if (provider == null || provider.getProviderId() <= 0 || provider.getId() <= 0) {
             throw new ValidationException("Select a valid provider.");
         }
@@ -138,6 +138,7 @@ public class AdminService {
         provider.setCategoryId(requireCategoryId(categoryId));
         provider.setExperience(requireExperience(experience));
         provider.setServicePrice(ValidationUtil.parsePrice(price));
+        provider.setServiceDurationMinutes(ValidationUtil.parseServiceDuration(duration));
         provider.setDescription(ValidationUtil.optionalText(description, 1000, "Description"));
         provider.setAvailable(available);
 

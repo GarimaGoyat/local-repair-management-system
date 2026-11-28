@@ -51,6 +51,8 @@ public class RegisterController {
     @FXML
     private TextField priceField;
     @FXML
+    private TextField durationField;
+    @FXML
     private TextArea descriptionField;
     @FXML
     private Label messageLabel;
@@ -93,7 +95,7 @@ public class RegisterController {
                 ServiceProvider provider = authService.registerProvider(nameField.getText(), emailField.getText(),
                         passwordField.getText(), confirmPasswordField.getText(), phoneField.getText(),
                         addressField.getText(), selectedCategory.getId(), experienceField.getText(),
-                        priceField.getText(), descriptionField.getText());
+                        priceField.getText(), durationField.getText(), descriptionField.getText());
                 account = provider;
             } else {
                 Customer customer = authService.registerCustomer(nameField.getText(), emailField.getText(),

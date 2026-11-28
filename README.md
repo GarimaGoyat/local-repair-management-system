@@ -6,8 +6,8 @@ A Java desktop application for customers to find local repair providers, submit 
 
 - Role-based sign-in for customers, service providers, and administrators.
 - Customer and service provider self-registration using the existing PBKDF2 password-hashing flow.
-- Search available service providers by category or keyword.
-- Create bookings with appointment date/time, address, problem description, and provider price.
+- Search providers by category or keyword and check availability for a selected appointment time.
+- Create bookings with provider-defined durations; weekly schedules, blocked dates, and active bookings are checked.
 - Customer booking history, cancellation of pending requests, and text receipt generation.
 - Provider request list, accept/reject actions, work status updates, earnings totals, and profile editing.
 - Administrator dashboard, customer/provider/category management, all-bookings view, revenue summaries, and CSV export.
@@ -34,7 +34,8 @@ A Java desktop application for customers to find local repair providers, submit 
 
 1. Open `database/database.sql` in MySQL Workbench.
 2. Execute the script. It creates `local_repair_db`, the tables and constraints, five categories, a demo customer, a demo provider, and an administrator.
-3. Keep `config/database.properties` unchanged and create `config/database.local.properties` for your local password:
+3. If this database was created before provider scheduling was added, execute `database/availability-migration.sql` once in MySQL Workbench. It adds provider durations, weekly availability, unavailable dates, and the booking lookup index without replacing existing data.
+4. Keep `config/database.properties` unchanged and create `config/database.local.properties` for your local password:
 
    ```properties
    DB_PASSWORD=your_mysql_password
@@ -70,13 +71,14 @@ These accounts are inserted by `database/database.sql`:
 
 Change demo credentials before using the database for anything beyond a local demonstration. Passwords in the database are PBKDF2 hashes; the values above are the initial demo login passwords.
 
-New customer or service provider accounts can be created from the sign-in screen. Provider registration collects the selected category, experience, and price, then opens the provider dashboard. Administrators can also add and manage providers. Administrator accounts are seeded and are not available through public registration.
+New customer or service provider accounts can be created from the sign-in screen. Provider registration collects the selected category, experience, price, and appointment duration, then opens the provider dashboard. Providers can configure weekly working hours and block specific dates from the Availability page. Administrators can also add and manage providers. Administrator accounts are seeded and are not available through public registration.
 
 ## Project layout
 
 ```text
 database/
     database.sql
+    availability-migration.sql
 config/
     database.properties
 src/main/java/com/localrepair/

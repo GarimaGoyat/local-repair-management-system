@@ -11,6 +11,7 @@ public class ServiceProvider extends User {
     private BigDecimal servicePrice;
     private String description;
     private boolean available;
+    private int serviceDurationMinutes = 60;
 
     public ServiceProvider() {
         super(UserRole.PROVIDER);
@@ -83,6 +84,14 @@ public class ServiceProvider extends User {
 
     public void setAvailable(boolean available) {
         this.available = available;
+    }
+
+    public int getServiceDurationMinutes() {
+        return serviceDurationMinutes;
+    }
+
+    public void setServiceDurationMinutes(int serviceDurationMinutes) {
+        this.serviceDurationMinutes = serviceDurationMinutes;
     }
 
     @Override

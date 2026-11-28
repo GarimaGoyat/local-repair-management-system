@@ -56,7 +56,7 @@ public class AuthService {
 
     public ServiceProvider registerProvider(String name, String email, String password, String confirmPassword,
                                            String phone, String address, int categoryId, String experience,
-                                           String price, String description) {
+                                           String price, String duration, String description) {
         String cleanName = ValidationUtil.requireName(name);
         String cleanEmail = ValidationUtil.requireEmail(email);
         String cleanPassword = ValidationUtil.requirePassword(password);
@@ -70,6 +70,7 @@ public class AuthService {
         }
         int cleanExperience = ValidationUtil.parseExperience(experience);
         var cleanPrice = ValidationUtil.parsePrice(price);
+        int cleanDuration = ValidationUtil.parseServiceDuration(duration);
         String cleanDescription = ValidationUtil.optionalText(description, 1000, "Description");
 
         try {
@@ -90,6 +91,7 @@ public class AuthService {
             provider.setCategoryName(selectedCategory.getCategoryName());
             provider.setExperience(cleanExperience);
             provider.setServicePrice(cleanPrice);
+            provider.setServiceDurationMinutes(cleanDuration);
             provider.setDescription(cleanDescription);
             provider.setAvailable(true);
 

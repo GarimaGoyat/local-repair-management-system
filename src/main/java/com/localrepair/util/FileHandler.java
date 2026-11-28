@@ -58,7 +58,7 @@ public final class FileHandler {
         Path file = baseDir.resolve("bookings-report-" + timestamp + ".csv");
         StringBuilder csv = new StringBuilder();
         csv.append('\uFEFF');
-        csv.append("Booking ID,Customer,Provider,Category,Booking Date,Booking Time,Address,Problem Description,Price,Status,Created At");
+        csv.append("Booking ID,Customer,Provider,Category,Booking Date,Booking Time,Duration Minutes,Address,Problem Description,Price,Status,Created At");
         csv.append(System.lineSeparator());
         for (Booking booking : bookings) {
             csv.append(csvField(String.valueOf(booking.getId()))).append(',');
@@ -67,6 +67,7 @@ public final class FileHandler {
             csv.append(csvField(booking.getCategoryName())).append(',');
             csv.append(csvField(booking.getBookingDate() == null ? "" : booking.getBookingDate().toString())).append(',');
             csv.append(csvField(booking.getBookingTime() == null ? "" : booking.getBookingTime().toString())).append(',');
+            csv.append(csvField(String.valueOf(booking.getDurationMinutes()))).append(',');
             csv.append(csvField(booking.getAddress())).append(',');
             csv.append(csvField(booking.getProblemDescription())).append(',');
             csv.append(csvField(MoneyFormatter.plain(booking.getPrice()))).append(',');

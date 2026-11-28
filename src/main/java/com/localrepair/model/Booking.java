@@ -19,6 +19,7 @@ public class Booking {
     private String address;
     private String problemDescription;
     private BigDecimal price;
+    private int durationMinutes = 60;
     private BookingStatus status;
     private LocalDateTime createdAt;
 
@@ -133,6 +134,14 @@ public class Booking {
 
     public void setPrice(BigDecimal price) {
         this.price = price;
+    }
+
+    public int getDurationMinutes() {
+        return durationMinutes;
+    }
+
+    public void setDurationMinutes(int durationMinutes) {
+        this.durationMinutes = durationMinutes;
     }
 
     public BookingStatus getStatus() {

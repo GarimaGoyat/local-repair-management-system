@@ -14,6 +14,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Time;
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -29,6 +30,7 @@ public class BookingDAO implements GenericDAO<Booking> {
     private static final String BASE = """
             SELECT b.id, b.customer_id, b.provider_id, b.category_id, b.booking_date, b.booking_time,
                    b.address, b.problem_description, b.price, b.status, b.created_at,
+                   b.duration_minutes,
                    cu.name AS customer_name, pu.name AS provider_name, c.category_name
             FROM bookings b
             JOIN users cu ON cu.id = b.customer_id
@@ -102,8 +104,9 @@ public class BookingDAO implements GenericDAO<Booking> {
     public int insert(Booking booking) throws SQLException {
         String sql = """
                 INSERT INTO bookings
-                (customer_id, provider_id, category_id, booking_date, booking_time, address, problem_description, price, status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (customer_id, provider_id, category_id, booking_date, booking_time, address, problem_description,
+                 price, duration_minutes, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """;
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
@@ -115,7 +118,8 @@ public class BookingDAO implements GenericDAO<Booking> {
             statement.setString(6, booking.getAddress());
             statement.setString(7, booking.getProblemDescription());
             statement.setBigDecimal(8, booking.getPrice());
-            statement.setString(9, booking.getStatus().name());
+            statement.setInt(9, booking.getDurationMinutes());
+            statement.setString(10, booking.getStatus().name());
             statement.executeUpdate();
             try (ResultSet keys = statement.getGeneratedKeys()) {
                 if (keys.next()) {
@@ -146,6 +150,24 @@ public class BookingDAO implements GenericDAO<Booking> {
         try (Connection connection = DatabaseConnection.getConnection();
              PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setInt(1, categoryId);
+            try (ResultSet resultSet = statement.executeQuery()) {
+                resultSet.next();
+                return resultSet.getInt(1);
+            }
+        }
+    }
+
+    public int countActiveOnDate(int providerId, LocalDate date) throws SQLException {
+        String sql = """
+                SELECT COUNT(*)
+                FROM bookings
+                WHERE provider_id = ? AND booking_date = ?
+                  AND status IN ('PENDING', 'ACCEPTED', 'IN_PROGRESS')
+                """;
+        try (Connection connection = DatabaseConnection.getConnection();
+             PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setInt(1, providerId);
+            statement.setDate(2, Date.valueOf(date));
             try (ResultSet resultSet = statement.executeQuery()) {
                 resultSet.next();
                 return resultSet.getInt(1);
@@ -232,6 +254,7 @@ public class BookingDAO implements GenericDAO<Booking> {
         booking.setAddress(resultSet.getString("address"));
         booking.setProblemDescription(resultSet.getString("problem_description"));
         booking.setPrice(resultSet.getBigDecimal("price"));
+        booking.setDurationMinutes(resultSet.getInt("duration_minutes"));
         booking.setStatus(BookingStatus.fromDatabase(resultSet.getString("status")));
         Timestamp createdAt = resultSet.getTimestamp("created_at");
         booking.setCreatedAt(createdAt == null ? null : createdAt.toLocalDateTime());
